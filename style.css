@@ -45,6 +45,27 @@ main {
   text-align: center;
 }
 
+.nav {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+
+.nav button,
+.nav input {
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  min-height: 3rem;          /* gut treffbar mit dem Daumen */
+}
+
+.nav button { width: 3.5rem; font-size: 1.2rem; cursor: pointer; }
+.nav button:disabled { opacity: 0.35; cursor: default; }
+.nav input { padding: 0 0.75rem; }
+
 .values {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

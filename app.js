@@ -164,22 +164,65 @@ function showDay(day) {
   }
 }
 
-async function render(iso) {
+let current = null;   // aktuell gewählter Tag
+let requestNo = 0;    // nur die letzte Anfrage darf die Anzeige ändern
+
+const germanDate = iso => iso.split("-").reverse().join(".");
+
+async function render(iso, updateUrl = true) {
+  const max = yesterday();
+  current = iso;
+  $("picker").value = iso;
+  $("picker").max = max;
+  $("prev").disabled = iso <= MIN_DATE;
+  $("next").disabled = iso >= max;
   $("date").textContent = longDate(iso);
+
+  if (updateUrl) {
+    const url = new URL(location.href);
+    url.searchParams.set("datum", iso);
+    history.replaceState(null, "", url);
+  }
+
+  if (iso < MIN_DATE || iso > max) {
+    showDay(null);
+    showMessage(`Messwerte gibt es nur vom ${germanDate(MIN_DATE)} bis gestern (${germanDate(max)}).`);
+    return;
+  }
+
+  const myNo = ++requestNo;
   document.body.classList.add("loading");
   try {
     const days = await loadDays(iso, iso);
+    if (myNo !== requestNo) return;            // inzwischen anderer Tag gewählt
     showDay(days[iso]);
   } catch (e) {
+    if (myNo !== requestNo) return;
     showDay(null);
     showMessage(e.message);
   } finally {
-    document.body.classList.remove("loading");
+    if (myNo === requestNo) document.body.classList.remove("loading");
   }
 }
 
 function init() {
-  render(yesterday());
+  $("picker").min = MIN_DATE;
+  // Pfeile: ±1 Tag, aber nie aus dem gültigen Zeitraum heraus
+  const clamp = iso => iso < MIN_DATE ? MIN_DATE : iso > yesterday() ? yesterday() : iso;
+  $("prev").addEventListener("click", () => render(clamp(addDays(current, -1))));
+  $("next").addEventListener("click", () => render(clamp(addDays(current, 1))));
+  $("picker").addEventListener("change", e => { if (isValidDate(e.target.value)) render(e.target.value); });
+
+  // Start: ?datum=YYYY-MM-DD aus der URL, sonst gestern
+  const param = new URLSearchParams(location.search).get("datum");
+  if (param && !isValidDate(param)) {
+    // Hinweis erst nach dem Laden zeigen, sonst überschreibt render() ihn
+    render(yesterday(), false).then(() => {
+      if ($("msg").hidden) showMessage(`„${param}“ ist kein gültiges Datum – angezeigt wird gestern.`);
+    });
+  } else {
+    render(param || yesterday(), Boolean(param));
+  }
 }
 
 if (typeof document !== "undefined") init();
