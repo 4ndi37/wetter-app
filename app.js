@@ -164,6 +164,77 @@ function showDay(day) {
   }
 }
 
+// ---------- 7-Tage-Verlauf als Inline-SVG ----------
+// Zwei Diagramme mit gemeinsamer x-Achse (°C und mm nie auf einer Achse mischen).
+
+function drawChart(days, selected) {
+  const W = 320, L = 28, R = 8;              // Breite, Rand links (Achse), rechts
+  const T_TOP = 18, T_H = 100;               // Temperatur-Bereich
+  const P_TOP = T_TOP + T_H + 16, P_H = 44;  // Niederschlag-Bereich
+  const H = P_TOP + P_H + 30;                // + Platz für Tagesbeschriftung
+  const n = days.length, slot = (W - L - R) / n;
+  const cx = i => L + slot * (i + 0.5);
+
+  // Temperatur-Skala: auf ganze 5 °C gerundet, damit die Gitterlinien glatte Werte haben
+  const temps = days.flatMap(d => [d.max, d.min]).filter(v => v != null);
+  const lo = Math.floor((temps.length ? Math.min(...temps) : 0) / 5) * 5;
+  const hi = Math.max(Math.ceil((temps.length ? Math.max(...temps) : 10) / 5) * 5, lo + 5);
+  const ty = v => T_TOP + (hi - v) / (hi - lo) * T_H;
+  const maxRain = Math.max(1, ...days.map(d => d.sum || 0));  // mind. 1 mm Skala
+  const ph = v => v / maxRain * P_H;
+
+  let s = "";
+  days.forEach((d, i) => {   // gewählten Tag hinterlegen
+    if (d.date === selected) s += `<rect class="sel" x="${L + slot * i}" y="${T_TOP - 14}" width="${slot}" height="${H - T_TOP + 14}" rx="6"/>`;
+  });
+  for (let v = lo; v <= hi; v += (hi - lo > 20 ? 10 : 5)) {   // Gitter + Achsenwerte
+    s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${ty(v)}" y2="${ty(v)}"/>` +
+      `<text x="${L - 4}" y="${ty(v) + 4}" text-anchor="end">${v}°</text>`;
+  }
+  s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${P_TOP + P_H}" y2="${P_TOP + P_H}"/>`;
+
+  for (const key of ["max", "min"]) {
+    // Linie mit Lücken bei fehlenden Werten ("M" beginnt neues Teilstück)
+    let path = "", gap = true;
+    days.forEach((d, i) => {
+      if (d[key] == null) { gap = true; return; }
+      path += `${gap ? "M" : "L"}${cx(i).toFixed(1)},${ty(d[key]).toFixed(1)}`;
+      gap = false;
+    });
+    s += `<path class="line ${key}" d="${path}"/>`;
+    days.forEach((d, i) => {
+      if (d[key] != null) s += `<circle class="dot ${key}" cx="${cx(i)}" cy="${ty(d[key])}" r="4"/>`;
+    });
+  }
+
+  days.forEach((d, i) => {
+    // Niederschlagsbalken: oben abgerundet, unten bündig auf der Grundlinie
+    if (d.sum > 0) {
+      const w = Math.min(18, slot * 0.5), x = cx(i) - w / 2, h = Math.max(ph(d.sum), 2);
+      const y = P_TOP + P_H - h, r = Math.min(4, h, w / 2);
+      s += `<path class="bar" d="M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z"/>`;
+    }
+    // Beschriftung: Wochentag + Tag
+    const dt = new Date(d.date + "T12:00:00Z");
+    const wd = dt.toLocaleDateString("de-DE", { weekday: "short", timeZone: "UTC" }).replace(".", "");
+    s += `<text x="${cx(i)}" y="${H - 16}" text-anchor="middle">${wd}</text>` +
+      `<text x="${cx(i)}" y="${H - 3}" text-anchor="middle">${dt.getUTCDate()}.</text>`;
+    // Werte nur am gewählten Tag direkt anschreiben
+    if (d.date === selected) {
+      if (d.max != null) s += `<text class="val" x="${cx(i)}" y="${ty(d.max) - 8}" text-anchor="middle">${fmt(d.max)}</text>`;
+      if (d.min != null) s += `<text class="val" x="${cx(i)}" y="${ty(d.min) + 17}" text-anchor="middle">${fmt(d.min)}</text>`;
+      if (d.sum != null) s += `<text class="val" x="${cx(i)}" y="${P_TOP + P_H - ph(d.sum || 0) - 4}" text-anchor="middle">${fmt(d.sum)}</text>`;
+    }
+    // Große, unsichtbare Klickfläche pro Tag mit Tooltip
+    const tip = `${wd} ${germanDate(d.date)}: max ${fmt(d.max)} °C, min ${fmt(d.min)} °C, ${fmt(d.sum)} mm` +
+      (d.missing ? ` (${d.missing} Stundenwerte fehlen)` : "");
+    s += `<rect class="hit" data-date="${d.date}" x="${L + slot * i}" y="0" width="${slot}" height="${H}"><title>${tip}</title></rect>`;
+  });
+
+  $("chart").innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatur und Niederschlag der letzten ${n} Tage">${s}</svg>`;
+}
+
 let current = null;   // aktuell gewählter Tag
 let requestNo = 0;    // nur die letzte Anfrage darf die Anzeige ändern
 
@@ -186,6 +257,7 @@ async function render(iso, updateUrl = true) {
 
   if (iso < MIN_DATE || iso > max) {
     showDay(null);
+    $("chart").innerHTML = "";
     showMessage(`Messwerte gibt es nur vom ${germanDate(MIN_DATE)} bis gestern (${germanDate(max)}).`);
     return;
   }
@@ -193,12 +265,16 @@ async function render(iso, updateUrl = true) {
   const myNo = ++requestNo;
   document.body.classList.add("loading");
   try {
-    const days = await loadDays(iso, iso);
+    // Ein Request für den Tag samt 6 Vortagen (für den Verlauf)
+    const from = addDays(iso, -6) < MIN_DATE ? MIN_DATE : addDays(iso, -6);
+    const days = await loadDays(from, iso);
     if (myNo !== requestNo) return;            // inzwischen anderer Tag gewählt
     showDay(days[iso]);
+    drawChart(Object.values(days), iso);
   } catch (e) {
     if (myNo !== requestNo) return;
     showDay(null);
+    $("chart").innerHTML = "";
     showMessage(e.message);
   } finally {
     if (myNo === requestNo) document.body.classList.remove("loading");
@@ -211,6 +287,11 @@ function init() {
   const clamp = iso => iso < MIN_DATE ? MIN_DATE : iso > yesterday() ? yesterday() : iso;
   $("prev").addEventListener("click", () => render(clamp(addDays(current, -1))));
   $("next").addEventListener("click", () => render(clamp(addDays(current, 1))));
+  // Tippen auf einen Tag im Verlauf springt zu diesem Tag
+  $("chart").addEventListener("click", e => {
+    const date = e.target.closest && e.target.closest("[data-date]")?.dataset.date;
+    if (date) render(date);
+  });
   $("picker").addEventListener("change", e => { if (isValidDate(e.target.value)) render(e.target.value); });
 
   // Start: ?datum=YYYY-MM-DD aus der URL, sonst gestern

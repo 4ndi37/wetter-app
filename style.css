@@ -18,8 +18,8 @@
     --card: #1d2329;
     --text: #e8ecef;
     --muted: #9aa4ad;
-    --max: #ff8a65;
-    --min: #6fa8ff;
+    --max: #f0754c;   /* Diagrammfarben per Farbenblindheits-Check geprüft */
+    --min: #5596f0;
     --rain: #4fd1c0;
     --warn-bg: #3a3014;
     --warn-text: #ffd98a;
@@ -101,6 +101,35 @@ h1 { font-size: 1.25rem; margin: 1.25rem 0 0.1rem; }
   padding: 0.75rem 1rem;
   margin: 1rem 0 0;
 }
+
+/* ---------- 7-Tage-Verlauf ---------- */
+.trend {
+  margin-top: 1.5rem;
+  background: var(--card);
+  border-radius: 1rem;
+  padding: 0.75rem 0.75rem 0.5rem;
+}
+
+.trend h2 { font-size: 1rem; margin: 0; }
+.legend { margin: 0.25rem 0 0; font-size: 0.8rem; color: var(--muted); }
+.key { display: inline-block; width: 0.8rem; height: 0.25rem; border-radius: 2px; margin: 0 0.3rem 0.2rem 0.6rem; vertical-align: middle; }
+.key.max { background: var(--max); }
+.key.min { background: var(--min); }
+.key.rain { background: var(--rain); height: 0.6rem; }
+
+#chart svg { width: 100%; height: auto; display: block; }
+#chart text { font-size: 11px; fill: var(--muted); font-family: inherit; }
+#chart text.val { fill: var(--text); font-weight: 600; }
+#chart .grid { stroke: var(--line); stroke-width: 1; }
+#chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+#chart .line.max { stroke: var(--max); }
+#chart .line.min { stroke: var(--min); }
+#chart .dot { stroke: var(--card); stroke-width: 2; }   /* Ring trennt Punkt von Linie */
+#chart .dot.max { fill: var(--max); }
+#chart .dot.min { fill: var(--min); }
+#chart .bar { fill: var(--rain); }
+#chart .sel { fill: var(--line); opacity: 0.5; }
+#chart .hit { fill: transparent; cursor: pointer; }
 
 footer {
   margin-top: 2rem;
