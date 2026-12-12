@@ -282,6 +282,9 @@ async function render(iso, updateUrl = true) {
 }
 
 function init() {
+  // Service Worker (relativer Pfad -> funktioniert auch unter /wetter-app/)
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+
   $("picker").min = MIN_DATE;
   // Pfeile: ±1 Tag, aber nie aus dem gültigen Zeitraum heraus
   const clamp = iso => iso < MIN_DATE ? MIN_DATE : iso > yesterday() ? yesterday() : iso;
@@ -306,5 +309,6 @@ function init() {
   }
 }
 
+// Im Browser starten; in Node nur die Rechenfunktionen exportieren (zum Testen)
 if (typeof document !== "undefined") init();
 else module.exports = { addDays, hoursInDay, isValidDate, fetchDays, summarizeDay, yesterday };
