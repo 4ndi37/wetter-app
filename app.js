@@ -6,7 +6,7 @@ const STATION_ID = "00282";      // DWD-Stations-ID Bamberg (per /sources geprü
 const STATION_NAME = "Bamberg";
 const TZ = "Europe/Berlin";
 const MIN_DATE = "2010-01-01";   // erster Datensatz der historischen Quelle
-const CACHE_PREFIX = "wetter2:";  // "2": Format mit Feuchte/Wind (alte Einträge werden gelöscht)
+const CACHE_PREFIX = "wetter3:";  // bei Formatänderung hochzählen (alte Einträge werden gelöscht)
 
 // ---------- Datums-Helfer (Daten immer als "YYYY-MM-DD"-Text) ----------
 
@@ -107,7 +107,7 @@ function summarizeDay(iso, rows) {
       if (r.wind_speed != null) winds.push(r.wind_speed);
       if (r.wind_gust_speed != null) gusts.push(r.wind_gust_speed);
       if (r.wind_speed != null && r.wind_direction != null) dirs.push([r.wind_direction, r.wind_speed]);
-      if (r.condition && r.condition !== "dry") conditions[r.condition] = (conditions[r.condition] || 0) + 1;
+      if (r.condition) conditions[r.condition] = (conditions[r.condition] || 0) + 1;
     }
     // Niederschlag = Summe der Vorstunde: 01:00 … 24:00 (= 00:00 Folgetag)
     const precHour = (date === iso && hour !== "00") || (date === next && hour === "00");
@@ -126,7 +126,7 @@ function summarizeDay(iso, rows) {
     wind: winds.length ? Math.round(mean(winds)) : null,
     gust: gusts.length ? Math.round(Math.max(...gusts)) : null,
     windDir: windDirection(dirs),
-    conditions,                                // z. B. { rain: 5, snow: 2 } (Stunden)
+    conditions,                                // z. B. { dry: 17, rain: 5, snow: 2 } (Stunden)
     expected,
     missing,
     complete: missing === 0,
@@ -156,13 +156,15 @@ function compass(deg) {
   return ["N", "NO", "O", "SO", "S", "SW", "W", "NW"][Math.round(deg / 45) % 8];
 }
 
-// { rain: 5, snow: 2 } → "Schnee 2 Std. · Regen 5 Std." (schwerste Form zuerst)
+// { dry: 17, rain: 5, snow: 2 } → "Schnee 2 Std. · Regen 5 Std. · trocken 17 Std." (schwerste Form zuerst)
 function conditionText(conditions) {
   const names = { snow: "Schnee", sleet: "Schneeregen", rain: "Regen", hail: "Hagel",
     thunderstorm: "Gewitter", fog: "Nebel" };
   const order = ["thunderstorm", "hail", "snow", "sleet", "rain", "fog"];
   const parts = order.filter(k => conditions && conditions[k])
     .map(k => `${names[k]} ${conditions[k]} Std.`);
+  // Trockene Stunden nur nennen, wenn es auch Niederschlag gab (dann geht die Summe auf)
+  if (parts.length && conditions.dry) parts.push(`trocken ${conditions.dry} Std.`);
   return parts.length ? parts.join(" · ") : "trocken";
 }
 
@@ -345,9 +347,9 @@ function init() {
   // Service Worker (relativer Pfad -> funktioniert auch unter /wetter-app/)
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
 
-  // Alte Cache-Einträge (Format ohne Feuchte/Wind, Präfix "wetter:") entfernen
+  // Cache-Einträge mit altem Präfix (wetter:, wetter2: …) entfernen
   try {
-    Object.keys(localStorage).filter(k => k.startsWith("wetter:"))
+    Object.keys(localStorage).filter(k => k.startsWith("wetter") && !k.startsWith(CACHE_PREFIX))
       .forEach(k => localStorage.removeItem(k));
   } catch { /* localStorage gesperrt: egal */ }
 
