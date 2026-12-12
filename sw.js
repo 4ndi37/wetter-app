@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien offline bereit.
 // Bei Änderungen an App-Dateien CACHE erhöhen, sonst sehen Nutzer die alte Version.
-const CACHE = "wetter-v2";
+const CACHE = "wetter-v3";
 const FILES = [
   "./", "./index.html", "./style.css", "./app.js", "./manifest.json",
   "./icon.svg", "./icon-192.png", "./icon-512.png",

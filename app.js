@@ -6,7 +6,7 @@ const STATION_ID = "00282";      // DWD-Stations-ID Bamberg (per /sources geprü
 const STATION_NAME = "Bamberg";
 const TZ = "Europe/Berlin";
 const MIN_DATE = "2010-01-01";   // erster Datensatz der historischen Quelle
-const CACHE_PREFIX = "wetter:";
+const CACHE_PREFIX = "wetter2:";  // "2": Format mit Feuchte/Wind (alte Einträge werden gelöscht)
 
 // ---------- Datums-Helfer (Daten immer als "YYYY-MM-DD"-Text) ----------
 
@@ -96,27 +96,74 @@ async function fetchDays(from, to) {
 // Max/Min/Summe für einen Tag (00–24 Uhr Berliner Zeit) aus den Stundenzeilen.
 function summarizeDay(iso, rows) {
   const next = addDays(iso, 1);
-  const temps = [], precs = [];
+  const temps = [], precs = [], hums = [], winds = [], gusts = [], dirs = [], conditions = {};
   for (const r of rows) {
     const date = r.timestamp.slice(0, 10);   // lokales Datum (API liefert Ortszeit)
     const hour = r.timestamp.slice(11, 13);
-    // Temperatur = Momentanwert: 00:00 … 23:00 des Tages
-    if (date === iso && r.temperature != null) temps.push(r.temperature);
+    // Momentanwerte (Temperatur, Feuchte, Wind, Zustand): 00:00 … 23:00 des Tages
+    if (date === iso) {
+      if (r.temperature != null) temps.push(r.temperature);
+      if (r.relative_humidity != null) hums.push(r.relative_humidity);
+      if (r.wind_speed != null) winds.push(r.wind_speed);
+      if (r.wind_gust_speed != null) gusts.push(r.wind_gust_speed);
+      if (r.wind_speed != null && r.wind_direction != null) dirs.push([r.wind_direction, r.wind_speed]);
+      if (r.condition && r.condition !== "dry") conditions[r.condition] = (conditions[r.condition] || 0) + 1;
+    }
     // Niederschlag = Summe der Vorstunde: 01:00 … 24:00 (= 00:00 Folgetag)
     const precHour = (date === iso && hour !== "00") || (date === next && hour === "00");
     if (precHour && r.precipitation != null) precs.push(r.precipitation);
   }
+  // "Vollständig" hängt nur an Temperatur und Niederschlag (die Hauptwerte)
   const expected = hoursInDay(iso);
   const missing = Math.max(expected - temps.length, expected - precs.length, 0);
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   return {
     date: iso,
     max: temps.length ? Math.max(...temps) : null,
     min: temps.length ? Math.min(...temps) : null,
     sum: precs.length ? Math.round(precs.reduce((a, b) => a + b, 0) * 10) / 10 : null,
+    humidity: hums.length ? Math.round(mean(hums)) : null,
+    wind: winds.length ? Math.round(mean(winds)) : null,
+    gust: gusts.length ? Math.round(Math.max(...gusts)) : null,
+    windDir: windDirection(dirs),
+    conditions,                                // z. B. { rain: 5, snow: 2 } (Stunden)
     expected,
     missing,
     complete: missing === 0,
   };
+}
+
+// Mittlere Windrichtung als Vektor-Mittel. Ein normaler Durchschnitt geht bei Winkeln
+// nicht: aus 350° und 10° würde 180° (Süd) statt 0° (Nord).
+// Jede Stunde = Pfeil mit Länge Windstärke; Pfeile addieren, Richtung der Summe nehmen.
+// `pairs` = [[Grad, km/h], …]. Ergebnis: Grad (0 = aus Nord) oder null (= wechselnd).
+function windDirection(pairs) {
+  if (!pairs.length) return null;
+  let east = 0, north = 0, total = 0;
+  for (const [deg, speed] of pairs) {
+    const rad = deg * Math.PI / 180;
+    east += speed * Math.sin(rad);
+    north += speed * Math.cos(rad);
+    total += speed;
+  }
+  // Summenpfeil kürzer als 30 % der Windstärke → Wind kam aus allen Richtungen
+  if (total === 0 || Math.hypot(east, north) < 0.3 * total) return null;
+  return (Math.atan2(east, north) * 180 / Math.PI + 360) % 360;
+}
+
+// Grad → Himmelsrichtung (8 Sektoren à 45°, deutsch: O = Ost)
+function compass(deg) {
+  return ["N", "NO", "O", "SO", "S", "SW", "W", "NW"][Math.round(deg / 45) % 8];
+}
+
+// { rain: 5, snow: 2 } → "Schnee 2 Std. · Regen 5 Std." (schwerste Form zuerst)
+function conditionText(conditions) {
+  const names = { snow: "Schnee", sleet: "Schneeregen", rain: "Regen", hail: "Hagel",
+    thunderstorm: "Gewitter", fog: "Nebel" };
+  const order = ["thunderstorm", "hail", "snow", "sleet", "rain", "fog"];
+  const parts = order.filter(k => conditions && conditions[k])
+    .map(k => `${names[k]} ${conditions[k]} Std.`);
+  return parts.length ? parts.join(" · ") : "trocken";
 }
 
 // Liefert die Tage `from`…`to`, aus dem Cache wenn möglich, sonst mit einem Request.
@@ -155,6 +202,19 @@ function showDay(day) {
   $("max").textContent = fmt(day && day.max);
   $("min").textContent = fmt(day && day.min);
   $("sum").textContent = fmt(day && day.sum);
+
+  // Zusatzwerte; ohne Messwerte überall "–" (sonst stünde fälschlich "trocken" da)
+  const has = day && day.humidity != null;
+  $("cond").textContent = has ? conditionText(day.conditions) : "–";
+  $("hum").textContent = has ? `${day.humidity} %` : "–";
+  $("wind").textContent = has && day.wind != null ? `${day.wind} km/h` : "–";
+  $("gust").textContent = has && day.gust != null ? `Wind, Böen bis ${day.gust} km/h` : "Wind (Mittel)";
+  const dir = has ? day.windDir : null;
+  $("dir").textContent = !has ? "–" : dir == null ? "wechselnd" : `aus ${compass(dir)}`;
+  // Pfeil in Zugrichtung (Herkunft + 180°); SVG-Attribute statt style wegen CSP
+  $("arrow").setAttribute("transform", `rotate(${dir == null ? 0 : Math.round(dir + 180) % 360})`);
+  $("arrow").setAttribute("visibility", dir == null ? "hidden" : "visible");
+
   if (day && day.max == null) {
     showMessage("Für diesen Tag liegen keine Messwerte vor.");
   } else if (day && !day.complete) {
@@ -285,6 +345,12 @@ function init() {
   // Service Worker (relativer Pfad -> funktioniert auch unter /wetter-app/)
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
 
+  // Alte Cache-Einträge (Format ohne Feuchte/Wind, Präfix "wetter:") entfernen
+  try {
+    Object.keys(localStorage).filter(k => k.startsWith("wetter:"))
+      .forEach(k => localStorage.removeItem(k));
+  } catch { /* localStorage gesperrt: egal */ }
+
   $("picker").min = MIN_DATE;
   // Pfeile: ±1 Tag, aber nie aus dem gültigen Zeitraum heraus
   const clamp = iso => iso < MIN_DATE ? MIN_DATE : iso > yesterday() ? yesterday() : iso;
@@ -311,4 +377,5 @@ function init() {
 
 // Im Browser starten; in Node nur die Rechenfunktionen exportieren (zum Testen)
 if (typeof document !== "undefined") init();
-else module.exports = { addDays, hoursInDay, isValidDate, fetchDays, summarizeDay, yesterday };
+else module.exports = { addDays, hoursInDay, isValidDate, fetchDays, summarizeDay, yesterday,
+  windDirection, compass, conditionText };

@@ -28,6 +28,22 @@
       <div class="value rain"><span id="sum">–</span><small>mm</small></div>
     </section>
 
+    <section class="details">
+      <div class="detail"><span id="cond">–</span><small>Wetter</small></div>
+      <div class="detail"><span id="hum">–</span><small>Luftfeuchte (Mittel)</small></div>
+      <div class="detail"><span id="wind">–</span><small id="gust">Wind (Mittel)</small></div>
+      <div class="detail">
+        <span>
+          <!-- Pfeil zeigt, wohin der Wind weht; gedreht per transform-Attribut (CSP-sicher) -->
+          <svg class="arrow" viewBox="-10 -10 20 20" aria-hidden="true">
+            <g id="arrow"><path d="M0,-8 L5,4 L0,1.5 L-5,4 Z"/></g>
+          </svg>
+          <b id="dir">–</b>
+        </span>
+        <small>Windrichtung</small>
+      </div>
+    </section>
+
     <h1 id="date">&nbsp;</h1>
     <p class="station">Station Bamberg (DWD 00282)</p>
 

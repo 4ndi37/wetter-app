@@ -91,6 +91,43 @@ main {
 .min span { color: var(--min); }
 .rain span { color: var(--rain); }
 
+/* Zusatzwerte: 2×2 auf dem Handy, 4 nebeneinander ab ca. Tablet-Breite */
+.details {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+@media (min-width: 30rem) {
+  .details { grid-template-columns: repeat(4, 1fr); }
+}
+
+.detail {
+  background: var(--card);
+  border-radius: 1rem;
+  padding: 0.6rem 0.4rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.detail span {
+  font-size: 1.15rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail b { font-weight: 600; }
+.detail small { color: var(--muted); font-size: 0.8rem; }
+
+.arrow {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.15em;
+  fill: var(--text);
+}
+
 h1 { font-size: 1.25rem; margin: 1.25rem 0 0.1rem; }
 .station { margin: 0; color: var(--muted); }
 
