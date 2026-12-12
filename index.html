@@ -3,10 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Wetter Bamberg</title>
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <pre id="out">Lade …</pre>
+  <main>
+    <section class="values" aria-live="polite">
+      <div class="value max"><span id="max">–</span><small>°C max</small></div>
+      <div class="value min"><span id="min">–</span><small>°C min</small></div>
+      <div class="value rain"><span id="sum">–</span><small>mm</small></div>
+    </section>
+
+    <h1 id="date">&nbsp;</h1>
+    <p class="station">Station Bamberg (DWD 00282)</p>
+
+    <p id="msg" class="msg" hidden></p>
+
+    <footer>Quelle: Deutscher Wetterdienst (via Bright Sky), Stundenwerte</footer>
+  </main>
   <script src="./app.js"></script>
 </body>
 </html>

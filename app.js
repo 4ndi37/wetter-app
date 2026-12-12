@@ -133,17 +133,53 @@ async function loadDays(from, to) {
   return fresh;
 }
 
-// ---------- Oberfläche (vorläufig) ----------
+// ---------- Oberfläche ----------
 
-async function init() {
-  const out = document.getElementById("out");
-  const day = yesterday();
-  try {
-    const days = await loadDays(day, day);
-    out.textContent = JSON.stringify(days[day], null, 2);
-  } catch (e) {
-    out.textContent = e.message;
+const $ = id => document.getElementById(id);
+
+const fmt = v => v == null ? "–"
+  : v.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// "Donnerstag, 11. Dezember 2026" (UTC-Mittag, damit kein Tag verrutscht)
+function longDate(iso) {
+  return new Date(iso + "T12:00:00Z").toLocaleDateString("de-DE",
+    { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+function showMessage(text) {
+  $("msg").textContent = text || "";
+  $("msg").hidden = !text;
+}
+
+function showDay(day) {
+  $("max").textContent = fmt(day && day.max);
+  $("min").textContent = fmt(day && day.min);
+  $("sum").textContent = fmt(day && day.sum);
+  if (day && day.max == null) {
+    showMessage("Für diesen Tag liegen keine Messwerte vor.");
+  } else if (day && !day.complete) {
+    showMessage(`Unvollständige Daten: Es fehlen ${day.missing} von ${day.expected} Stundenwerten.`);
+  } else {
+    showMessage("");
   }
+}
+
+async function render(iso) {
+  $("date").textContent = longDate(iso);
+  document.body.classList.add("loading");
+  try {
+    const days = await loadDays(iso, iso);
+    showDay(days[iso]);
+  } catch (e) {
+    showDay(null);
+    showMessage(e.message);
+  } finally {
+    document.body.classList.remove("loading");
+  }
+}
+
+function init() {
+  render(yesterday());
 }
 
 if (typeof document !== "undefined") init();

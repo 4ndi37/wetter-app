@@ -1,0 +1,91 @@
+/* Farben zentral als Variablen; Dark Mode tauscht nur diese aus */
+:root {
+  --bg: #f4f6f8;
+  --card: #ffffff;
+  --text: #1c2329;
+  --muted: #66707a;
+  --max: #d4502a;
+  --min: #2a6fd4;
+  --rain: #1a9a8a;
+  --warn-bg: #fff4d6;
+  --warn-text: #6b4e00;
+  --line: #d8dee4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12161a;
+    --card: #1d2329;
+    --text: #e8ecef;
+    --muted: #9aa4ad;
+    --max: #ff8a65;
+    --min: #6fa8ff;
+    --rain: #4fd1c0;
+    --warn-bg: #3a3014;
+    --warn-text: #ffd98a;
+    --line: #333c45;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.4;
+}
+
+/* Mobil: volle Breite; am PC zentriert und begrenzt */
+main {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 2rem;
+  text-align: center;
+}
+
+.values {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.value {
+  background: var(--card);
+  border-radius: 1rem;
+  padding: 1rem 0.25rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.value span {
+  font-size: clamp(2rem, 11vw, 3rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.value small { color: var(--muted); font-size: 0.9rem; }
+.max span { color: var(--max); }
+.min span { color: var(--min); }
+.rain span { color: var(--rain); }
+
+h1 { font-size: 1.25rem; margin: 1.25rem 0 0.1rem; }
+.station { margin: 0; color: var(--muted); }
+
+.msg {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  margin: 1rem 0 0;
+}
+
+footer {
+  margin-top: 2rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* Während des Ladens Werte leicht ausblenden */
+.loading .values { opacity: 0.4; }
